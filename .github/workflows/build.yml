@@ -1,0 +1,255 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Write project
+        run: |
+          mkdir -p "$(dirname settings.gradle.kts)"
+          cat > settings.gradle.kts <<'EOF_FILE'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "ARAnchor"
+          include(":app")
+          EOF_FILE
+          mkdir -p "$(dirname build.gradle.kts)"
+          cat > build.gradle.kts <<'EOF_FILE'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+          }
+          EOF_FILE
+          mkdir -p "$(dirname gradle.properties)"
+          cat > gradle.properties <<'EOF_FILE'
+          org.gradle.jvmargs=-Xmx3g
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF_FILE
+          mkdir -p "$(dirname app/build.gradle.kts)"
+          cat > app/build.gradle.kts <<'EOF_FILE'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+
+          android {
+              namespace = "com.example.aranchor"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "com.example.aranchor"
+                  minSdk = 28
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              buildFeatures { compose = true }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+
+          dependencies {
+              implementation("io.github.sceneview:arsceneview:2.3.0")
+              implementation("androidx.activity:activity-compose:1.9.3")
+              implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+              implementation("androidx.compose.material3:material3")
+              implementation("com.google.android.material:material:1.12.0")
+          }
+          EOF_FILE
+          mkdir -p "$(dirname app/src/main/AndroidManifest.xml)"
+          cat > app/src/main/AndroidManifest.xml <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-feature android:name="android.hardware.camera.ar" android:required="true" />
+              <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+              <application
+                  android:label="AR Anchor"
+                  android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+                  <meta-data android:name="com.google.ar.core" android:value="required" />
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF_FILE
+          mkdir -p "$(dirname app/src/main/res/layout/popup_panel.xml)"
+          cat > app/src/main/res/layout/popup_panel.xml <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="600dp"
+              android:layout_height="wrap_content"
+              android:orientation="vertical"
+              android:padding="32dp"
+              android:background="@drawable/panel_bg">
+              <TextView
+                  android:id="@+id/title"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:textColor="#FFFFFF"
+                  android:textSize="36sp"
+                  android:textStyle="bold" />
+              <TextView
+                  android:id="@+id/body"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="16dp"
+                  android:textColor="#DDDDDD"
+                  android:textSize="26sp" />
+          </LinearLayout>
+          EOF_FILE
+          mkdir -p "$(dirname app/src/main/res/drawable/panel_bg.xml)"
+          cat > app/src/main/res/drawable/panel_bg.xml <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#E6202A44" />
+              <corners android:radius="32dp" />
+              <stroke android:width="3dp" android:color="#7AA2FF" />
+          </shape>
+          EOF_FILE
+          mkdir -p "$(dirname app/src/main/java/com/example/aranchor/MainActivity.kt)"
+          cat > app/src/main/java/com/example/aranchor/MainActivity.kt <<'EOF_FILE'
+          package com.example.aranchor
+
+          import android.os.Bundle
+          import android.view.LayoutInflater
+          import android.widget.TextView
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.unit.dp
+          import com.google.ar.core.Config
+          import com.google.ar.core.Frame
+          import com.google.ar.core.TrackingState
+          import io.github.sceneview.ar.ARScene
+          import io.github.sceneview.ar.node.AnchorNode
+          import io.github.sceneview.node.Node
+          import io.github.sceneview.node.ViewNode
+          import io.github.sceneview.rememberCollisionSystem
+          import io.github.sceneview.rememberEngine
+          import io.github.sceneview.rememberMaterialLoader
+          import io.github.sceneview.rememberModelLoader
+          import io.github.sceneview.rememberNodes
+          import io.github.sceneview.rememberOnGestureListener
+          import io.github.sceneview.rememberView
+          import io.github.sceneview.rememberViewNodeManager
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent { ArAnchorScreen() }
+              }
+
+              @Composable
+              private fun ArAnchorScreen() {
+                  val engine = rememberEngine()
+                  val modelLoader = rememberModelLoader(engine)
+                  val materialLoader = rememberMaterialLoader(engine)
+                  val view = rememberView(engine)
+                  val collisionSystem = rememberCollisionSystem(view)
+                  val viewNodeManager = rememberViewNodeManager()
+                  val childNodes = rememberNodes()
+
+                  var frame by remember { mutableStateOf<Frame?>(null) }
+                  var tracking by remember { mutableStateOf(false) }
+                  var count by remember { mutableIntStateOf(0) }
+
+                  Box(Modifier.fillMaxSize()) {
+                      ARScene(
+                          modifier = Modifier.fillMaxSize(),
+                          childNodes = childNodes,
+                          engine = engine,
+                          view = view,
+                          modelLoader = modelLoader,
+                          collisionSystem = collisionSystem,
+                          sessionConfiguration = { session, config ->
+                              config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
+                              config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+                          },
+                          onSessionUpdated = { _, updatedFrame ->
+                              frame = updatedFrame
+                              tracking = updatedFrame.camera.trackingState == TrackingState.TRACKING
+                          },
+                          onGestureListener = rememberOnGestureListener(
+                              onSingleTapConfirmed = { motionEvent, node ->
+                                  if (node != null) return@rememberOnGestureListener
+                                  val hit = frame?.hitTest(motionEvent.x, motionEvent.y)
+                                      ?.firstOrNull { it.trackable.trackingState == TrackingState.TRACKING }
+                                      ?: return@rememberOnGestureListener
+
+                                  // 1) Anchor: ARCore kunci posisi ni pada dunia nyata
+                                  val anchor = hit.createAnchor()
+                                  val anchorNode = AnchorNode(engine = engine, anchor = anchor)
+
+                                  // 2) Window popup: Android View dirender dalam 3D
+                                  count++
+                                  val panelView = LayoutInflater.from(this@MainActivity)
+                                      .inflate(R.layout.popup_panel, null)
+                                  panelView.findViewById<TextView>(R.id.title).text = "Window #$count"
+                                  panelView.findViewById<TextView>(R.id.body).text =
+                                      "Aku terkunci kat sini. Jalan keliling, aku tak gerak."
+
+                                  val panel = ViewNode(
+                                      engine = engine,
+                                      modelLoader = modelLoader,
+                                      materialLoader = materialLoader,
+                                      windowManager = viewNodeManager,
+                                      unlit = true,
+                                      content = panelView
+                                  ).apply {
+                                      // naikkan sikit dari permukaan, saiz ~ 30cm
+                                      position = io.github.sceneview.math.Position(y = 0.25f)
+                                      scale = io.github.sceneview.math.Scale(0.3f)
+                                  }
+
+                                  anchorNode.addChildNode(panel)
+                                  childNodes += anchorNode
+                              }
+                          )
+                      )
+
+                      Text(
+                          text = if (tracking) "Tap permukaan untuk letak window" else "Gerakkan telefon perlahan, scan lantai/meja...",
+                          color = Color.White,
+                          modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp)
+                      )
+                  }
+              }
+          }
+          EOF_FILE
+
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ar-anchor-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
