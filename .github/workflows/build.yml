@@ -10,7 +10,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      #- uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
@@ -135,11 +134,15 @@ jobs:
           package com.example.aranchor
 
           import android.os.Bundle
-          import android.view.LayoutInflater
-          import android.widget.TextView
           import androidx.activity.ComponentActivity
           import androidx.activity.compose.setContent
+          import androidx.compose.foundation.background
           import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.width
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.sp
           import androidx.compose.foundation.layout.fillMaxSize
           import androidx.compose.foundation.layout.padding
           import androidx.compose.material3.Text
@@ -149,107 +152,3 @@ jobs:
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.unit.dp
           import com.google.ar.core.Config
-          import com.google.ar.core.Frame
-          import com.google.ar.core.TrackingState
-          import io.github.sceneview.ar.ARScene
-          import io.github.sceneview.ar.node.AnchorNode
-          import io.github.sceneview.node.Node
-          import io.github.sceneview.node.ViewNode
-          import io.github.sceneview.rememberCollisionSystem
-          import io.github.sceneview.rememberEngine
-          import io.github.sceneview.rememberMaterialLoader
-          import io.github.sceneview.rememberModelLoader
-          import io.github.sceneview.rememberNodes
-          import io.github.sceneview.rememberOnGestureListener
-          import io.github.sceneview.rememberView
-          import io.github.sceneview.rememberViewNodeManager
-
-          class MainActivity : ComponentActivity() {
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  setContent { ArAnchorScreen() }
-              }
-
-              @Composable
-              private fun ArAnchorScreen() {
-                  val engine = rememberEngine()
-                  val modelLoader = rememberModelLoader(engine)
-                  val materialLoader = rememberMaterialLoader(engine)
-                  val view = rememberView(engine)
-                  val collisionSystem = rememberCollisionSystem(view)
-                  val viewNodeManager = rememberViewNodeManager()
-                  val childNodes = rememberNodes()
-
-                  var frame by remember { mutableStateOf<Frame?>(null) }
-                  var tracking by remember { mutableStateOf(false) }
-                  var count by remember { mutableIntStateOf(0) }
-
-                  Box(Modifier.fillMaxSize()) {
-                      ARScene(
-                          modifier = Modifier.fillMaxSize(),
-                          childNodes = childNodes,
-                          engine = engine,
-                          view = view,
-                          modelLoader = modelLoader,
-                          collisionSystem = collisionSystem,
-                          sessionConfiguration = { session, config ->
-                              config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
-                              config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-                          },
-                          onSessionUpdated = { _, updatedFrame ->
-                              frame = updatedFrame
-                              tracking = updatedFrame.camera.trackingState == TrackingState.TRACKING
-                          },
-                          onGestureListener = rememberOnGestureListener(
-                              onSingleTapConfirmed = { motionEvent, node ->
-                                  if (node != null) return@rememberOnGestureListener
-                                  val hit = frame?.hitTest(motionEvent.x, motionEvent.y)
-                                      ?.firstOrNull { it.trackable.trackingState == TrackingState.TRACKING }
-                                      ?: return@rememberOnGestureListener
-
-                                  // 1) Anchor: ARCore kunci posisi ni pada dunia nyata
-                                  val anchor = hit.createAnchor()
-                                  val anchorNode = AnchorNode(engine = engine, anchor = anchor)
-
-                                  // 2) Window popup: Android View dirender dalam 3D
-                                  count++
-                                  val panelView = LayoutInflater.from(this@MainActivity)
-                                      .inflate(R.layout.popup_panel, null)
-                                  panelView.findViewById<TextView>(R.id.title).text = "Window #$count"
-                                  panelView.findViewById<TextView>(R.id.body).text =
-                                      "Aku terkunci kat sini. Jalan keliling, aku tak gerak."
-
-                                  val panel = ViewNode(
-                                      engine = engine,
-                                      modelLoader = modelLoader,
-                                      materialLoader = materialLoader,
-                                      windowManager = viewNodeManager,
-                                      unlit = true,
-                                      content = panelView
-                                  ).apply {
-                                      // naikkan sikit dari permukaan, saiz ~ 30cm
-                                      position = io.github.sceneview.math.Position(y = 0.25f)
-                                      scale = io.github.sceneview.math.Scale(0.3f)
-                                  }
-
-                                  anchorNode.addChildNode(panel)
-                                  childNodes += anchorNode
-                              }
-                          )
-                      )
-
-                      Text(
-                          text = if (tracking) "Tap permukaan untuk letak window" else "Gerakkan telefon perlahan, scan lantai/meja...",
-                          color = Color.White,
-                          modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp)
-                      )
-                  }
-              }
-          }
-          EOF_FILE
-
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ar-anchor-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
