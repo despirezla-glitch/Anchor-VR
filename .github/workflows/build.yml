@@ -152,3 +152,76 @@ jobs:
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.unit.dp
           import com.google.ar.core.Config
+                    import com.google.ar.core.Frame
+          import com.google.ar.core.TrackingState
+          import io.github.sceneview.ar.ARScene
+          import io.github.sceneview.ar.node.AnchorNode
+          import io.github.sceneview.node.Node
+          import io.github.sceneview.node.ViewNode2
+          import io.github.sceneview.rememberCollisionSystem
+          import io.github.sceneview.rememberEngine
+          import io.github.sceneview.rememberMaterialLoader
+          import io.github.sceneview.rememberModelLoader
+          import io.github.sceneview.rememberNodes
+          import io.github.sceneview.rememberOnGestureListener
+          import io.github.sceneview.rememberView
+          import io.github.sceneview.rememberViewNodeManager
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent { ArAnchorScreen() }
+              }
+
+              @Composable
+              private fun ArAnchorScreen() {
+                  val engine = rememberEngine()
+                  val modelLoader = rememberModelLoader(engine)
+                  val materialLoader = rememberMaterialLoader(engine)
+                  val view = rememberView(engine)
+                  val collisionSystem = rememberCollisionSystem(view)
+                  val viewNodeManager = rememberViewNodeManager()
+                  val childNodes = rememberNodes()
+
+                  var frame by remember { mutableStateOf<Frame?>(null) }
+                  var tracking by remember { mutableStateOf(false) }
+                  var count by remember { mutableIntStateOf(0) }
+
+                  Box(Modifier.fillMaxSize()) {
+                      ARScene(
+                          modifier = Modifier.fillMaxSize(),
+                          childNodes = childNodes,
+                          engine = engine,
+                          view = view,
+                          modelLoader = modelLoader,
+                          collisionSystem = collisionSystem,
+                          sessionConfiguration = { session, config ->
+                              config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
+                              config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+                          },
+                          onSessionUpdated = { _, updatedFrame ->
+                              frame = updatedFrame
+                              tracking = updatedFrame.camera.trackingState == TrackingState.TRACKING
+                          },
+                          onGestureListener = rememberOnGestureListener(
+                              onSingleTapConfirmed = { motionEvent, node ->
+                                  if (node != null) return@rememberOnGestureListener
+                                  val hit = frame?.hitTest(motionEvent.x, motionEvent.y)
+                                      ?.firstOrNull { it.trackable.trackingState == TrackingState.TRACKING }
+                                      ?: return@rememberOnGestureListener
+
+                                  // 1) Anchor: ARCore kunci posisi ni pada dunia nyata
+                                  val anchor = hit.createAnchor()
+                                  val anchorNode = AnchorNode(engine = engine, anchor = anchor)
+
+                                  // 2) Window popup: panel Compose dirender dalam 3D
+                                  count++
+                                  val n = count
+                                  val panel = ViewNode2(
+                                      engine = engine,
+                                      windowManager = viewNodeManager,
+                                      materialLoader = materialLoader,
+                                      unlit = true
+                                  ) {
+                                      Column(
+                                          Modifier
