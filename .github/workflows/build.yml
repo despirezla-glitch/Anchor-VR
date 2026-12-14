@@ -79,6 +79,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.INTERNET" />
               <uses-feature android:name="android.hardware.camera.ar" android:required="true" />
               <uses-feature android:glEsVersion="0x00030000" android:required="true" />
               <application
@@ -151,6 +152,12 @@ jobs:
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.unit.dp
+          import android.view.View
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.ui.viewinterop.AndroidView
           import com.google.ar.core.Config
                     import com.google.ar.core.Frame
           import com.google.ar.core.TrackingState
@@ -217,6 +224,12 @@ jobs:
                                   // 2) Window popup: panel Compose dirender dalam 3D
                                   count++
                                   val n = count
+                                  val urls = listOf(
+                                      "https://www.google.com",
+                                      "https://m.youtube.com",
+                                      "https://en.m.wikipedia.org"
+                                  )
+                                  val url = urls[(n - 1) % urls.size]
                                   val panel = ViewNode2(
                                       engine = engine,
                                       windowManager = viewNodeManager,
@@ -224,12 +237,24 @@ jobs:
                                       unlit = true
                                   ) {
                                       Column(
-                                          Modifier                                              .width(300.dp)
+                                          Modifier
+                                              .width(360.dp)
                                               .background(Color(0xE6202A44), RoundedCornerShape(16.dp))
-                                              .padding(16.dp)
+                                              .padding(8.dp)
                                       ) {
-                                          Text("Window #$n", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                          Text("Aku terkunci kat sini. Jalan keliling, aku tak gerak.", color = Color(0xFFDDDDDD), fontSize = 14.sp)
+                                          Text("Window #$n", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                          AndroidView(
+                                              modifier = Modifier.fillMaxWidth().height(270.dp),
+                                              factory = { ctx ->
+                                                  WebView(ctx).apply {
+                                                      settings.javaScriptEnabled = true
+                                                      settings.domStorageEnabled = true
+                                                      setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                                                      webViewClient = WebViewClient()
+                                                      loadUrl(url)
+                                                  }
+                                              }
+                                          )
                                       }
                                   }.apply {
                                       position = io.github.sceneview.math.Position(y = 0.25f)
@@ -256,3 +281,4 @@ jobs:
         with:
           name: ar-anchor-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          
